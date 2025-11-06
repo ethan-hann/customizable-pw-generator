@@ -1,205 +1,280 @@
-﻿using System.Text.RegularExpressions;
+﻿// // Parser.cs : CustomizablePWGenerator
+// // Copyright (C) 2025  Ethan Hann
+// //
+// // This program is free software: you can redistribute it and/or modify
+// // it under the terms of the GNU General Public License as published by
+// // the Free Software Foundation, either version 3 of the License, or
+// // (at your option) any later version.
+// //
+// // This program is distributed in the hope that it will be useful,
+// // but WITHOUT ANY WARRANTY; without even the implied warranty of
+// // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// // GNU General Public License for more details.
+// //
+// // You should have received a copy of the GNU General Public License
+// // along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+#region
+
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
-namespace CustomizablePWGenerator.Models
+#endregion
+
+namespace CustomizablePWGenerator.Models;
+
+public partial class Parser
 {
-    public class Parser
+    public readonly string DefaultSpecials = "!@#$%^&*()_+-=`~[]{};:'\",<.>?";
+
+    // Tokens
+    private static readonly Regex RandomToken = new(@"\{random(?::(\d+))?\}", RegexOptions.Compiled);                    // {random} | {random:24}
+    private static readonly Regex DateToken = new(@"\{date(?::([^}]+))?\}", RegexOptions.Compiled);                    // {date} | {date:mmddyyyy}
+    private static readonly Regex NumberToken = new(@"number\{([^}]+)\}", RegexOptions.Compiled);                        // number{...}
+    private static readonly Regex SpecialPlain = new(@"\{special\}", RegexOptions.Compiled);                              // {special}
+    private static readonly Regex SpecialCount = new(@"\{special:(\d+)\}", RegexOptions.Compiled);                        // {special:2}
+    private static readonly Regex SpecialCustom = new(@"\{special\{([^}:]+):(\d+)\}\}", RegexOptions.Compiled);           // {special{!s@s$s%:3}}
+    private static readonly Regex SlashS = new(@"/s\{([^}]+)\}", RegexOptions.Compiled);                            // /s{$s@s!}
+    private static readonly Regex AltName = new(@"\{name\{([^}]+)\}(?::([^}]+))?\}", RegexOptions.Compiled);        // {name{John Smith}:upperFirst,lowerSecond}
+    private static readonly Regex LegacyName = new(@"\{name=""([^""]+)"";?([^}]*)\}", RegexOptions.Compiled);          // {name="John Smith";upperFirst,lowerSecond}
+
+    // Track used specials in a single generation to reduce duplicates across tokens
+    private readonly HashSet<char> _usedSpecials = new();
+
+    public Parser(string template)
     {
-        public const string SPECIAL_REGEX = "{special:?\\d*}";
-        public const string NAME_REGEX = "{name=\"\\w*\\s*\\w+\";?(lowerFirst|upperFirst)?,(lowerSecond|upperSecond)?}";
-        public const string DATE_REGEX = "{date}";
+        ParsedString = template;
+        Pw = BuildPassword(template);
+    }
 
-        public readonly string _defaultSpecials = "!@#$%^&*()_+-=`~[];:',<.>?";
-        public readonly List<int> _defaultNumberRange = Enumerable.Range(0, 10).ToList();
+    public string ParsedString { get; }
+    public string Pw { get; }
 
-        /// <summary>
-        /// A dictionary of regular expressions with the REGEX as the key and a (key,value) pair as the value.
-        /// The <c>key</c> in the (key,value) pair means: the shortend replaced text in the original string.
-        /// The <c>value</c> in the (key,value) pair means: the number of occurances of this key in the original string.
-        /// </summary>
-        readonly Dictionary<string, (string, int)> _regularExpressions;
-        readonly List<string> regexes;
-        
-        private readonly string stringNoTemplate = string.Empty;
-        private readonly List<int> replaceIndices = new List<int>();
-        private static readonly Random random = new Random();
+    private string BuildPassword(string template)
+    {
+        var sb = new StringBuilder(template);
 
-        public string ParsedString { get; private set; }
-        public string PW { get; private set; }
-
-        public Parser(string template)
+        // Order matters minimally; use independent passes
+        ReplaceAll(sb, RandomToken, m =>
         {
-            regexes = new List<string>() { SPECIAL_REGEX, NAME_REGEX, DATE_REGEX };
-            _regularExpressions = new Dictionary<string, (string, int)>()
-                {
-                    {SPECIAL_REGEX, ("[s]", 0)},
-                    {NAME_REGEX, ("[n]", 0)},
-                    {DATE_REGEX, ("[d]", 0)}
-                };
+            var len = string.IsNullOrWhiteSpace(m.Groups[1].Value) ? 16 : int.Parse(m.Groups[1].Value);
+            return GenerateRandomPassword(len);
+        });
 
-            stringNoTemplate = ReplaceTemplateText(template, regexes);
-            FindReplacementIndices(stringNoTemplate);
+        // {date[:format]} where format supports mm, dd, yy, yyyy and separators (-_/.) mapped to .NET patterns
+        ReplaceAll(sb, DateToken, m => ResolveDate(m.Groups[1].Value));
 
-            //Get the text for the name to replace.
-            string nameText = ParseName(template);
+        // number{...}
+        ReplaceAll(sb, NumberToken, m => ResolveNumber(m.Groups[1].Value));
 
-            //Get the correct number of special characters to replace.
-            List<char> specials = GetSpecials(_defaultSpecials, _regularExpressions[SPECIAL_REGEX].Item2);
+        // Specials
+        ReplaceAll(sb, SpecialCustom, m =>
+        {
+            var list = ExpandSpecialList(m.Groups[1].Value);
+            var count = int.Parse(m.Groups[2].Value);
+            return TakeSpecials(list, count);
+        });
 
-            string date = ParseDate(template).Replace(",", "");
+        ReplaceAll(sb, SpecialCount, m =>
+        {
+            var count = int.Parse(m.Groups[1].Value);
+            return TakeSpecials(DefaultSpecials, count);
+        });
 
-            string finalPw = stringNoTemplate;
-            finalPw = finalPw.Replace(_regularExpressions[NAME_REGEX].Item1, nameText); //replace name
-            finalPw = finalPw.Replace(_regularExpressions[DATE_REGEX].Item1, date); //replace date
+        // NOTE: default {special} -> ONE character
+        ReplaceAll(sb, SpecialPlain, _ => TakeSpecials(DefaultSpecials, 1));
 
-            //add specials
-            while (finalPw.Contains("[s]"))
-            {
-                int index = finalPw.IndexOf("[s]");
-                if (index != -1)
-                {
-                    finalPw = finalPw.Insert(index, $"{specials[random.Next(specials.Count)]}");
-                    finalPw = finalPw.Remove(index + 1, "[s]".Length);
-                }
-                else
-                    continue;
-            }
+        // Names
+        ReplaceAll(sb, AltName, m => BuildInitials(m.Groups[1].Value, m.Groups[2].Value));
+        ReplaceAll(sb, LegacyName, m => BuildInitials(m.Groups[1].Value, m.Groups[2].Value));
 
-            ParsedString = stringNoTemplate;
-            PW = finalPw;
+        return sb.ToString();
+    }
+
+    private static void ReplaceAll(StringBuilder sb, Regex regex, Func<Match, string> replace)
+    {
+        var text = sb.ToString();
+        var matches = regex.Matches(text);
+        if (matches.Count == 0) return;
+
+        var rebuilt = new StringBuilder(text.Length);
+        var last = 0;
+        foreach (Match m in matches)
+        {
+            rebuilt.Append(text, last, m.Index - last);
+            rebuilt.Append(replace(m));
+            last = m.Index + m.Length;
+        }
+        rebuilt.Append(text, last, text.Length - last);
+
+        sb.Clear();
+        sb.Append(rebuilt.ToString());
+    }
+
+    private static string ExpandSpecialList(string rawList)
+    {
+        // Example: "!s@s$s%" -> "!@$%"
+        var parts = rawList.Split('s', StringSplitOptions.RemoveEmptyEntries);
+        return string.Concat(parts);
+    }
+
+    private string TakeSpecials(string source, int count)
+    {
+        if (count <= 0 || string.IsNullOrEmpty(source)) return string.Empty;
+
+        var result = new List<char>(count);
+
+        // Prefer characters not yet used in this password
+        var available = source.Where(c => !_usedSpecials.Contains(c)).Distinct().ToList();
+
+        // Take as many unique as possible
+        while (result.Count < count && available.Count > 0)
+        {
+            var idx = RandomNumberGenerator.GetInt32(available.Count);
+            var ch = available[idx];
+            result.Add(ch);
+            _usedSpecials.Add(ch);
+            available.RemoveAt(idx);
         }
 
-        /// <summary>
-        /// Replaces the template text with their shorter equivalents based on the list of regular expressions.
-        /// </summary>
-        /// <param name="template">The template string to search.</param>
-        /// <param name="regexes">A list of strings containing regular expression patterns.</param>
-        /// <returns>A new string with all occurances of the regular expressions replaced with their shorter variants.</returns>
-        string ReplaceTemplateText(string template, List<string> regexes)
+        // If we still need more, allow repeats but avoid immediate duplicates in the produced segment
+        while (result.Count < count)
         {
-            StringBuilder bldr = new StringBuilder(template);
-            foreach (string regex in regexes)
+            var ch = source[RandomNumberGenerator.GetInt32(source.Length)];
+            if (result.Count == 0 || result[^1] != ch || source.Distinct().Count() == 1)
             {
-                Regex matcher = new(regex);
-                MatchCollection mc = matcher.Matches(template);
-                if (mc.Count > 0)
-                {
-                    foreach (Match m in mc)
-                    {
-                        bldr.Replace(m.Value, _regularExpressions[regex].Item1);
-                        var val = _regularExpressions[regex];
-                        val.Item2++;
-                        _regularExpressions[regex] = (_regularExpressions[regex].Item1, val.Item2);
-                    }
-                }
-            }
-
-            return bldr.ToString();
-        }
-
-        /// <summary>
-        /// Finds in the template string the actual indices that need to be replaced with their template value and adds those indicies to the
-        /// <see cref="replaceIndices"/> list.
-        /// </summary>
-        /// <param name="template">The string to search.</param>
-        void FindReplacementIndices(string template)
-        {
-            for (int i = 0; i < template.Length; i++)
-            {
-                foreach ((string,int) val in _regularExpressions.Values)
-                {
-                    int index = template.ToList().FindIndex(i, c => c.Equals(val.Item1));
-                    if (index > 0)
-                        replaceIndices.Add(index);
-                }
+                result.Add(ch);
+                _usedSpecials.Add(ch); // track globally anyway
             }
         }
 
-        string ParseName(string template)
+        return new string(result.ToArray());
+    }
+
+    private static string ResolveDate(string formatArg)
+    {
+        // Default: {date} -> current year
+        if (string.IsNullOrWhiteSpace(formatArg))
+            return DateTime.Now.ToString("yyyy", CultureInfo.InvariantCulture);
+
+        // Accept user-friendly tokens: mm, dd, yy, yyyy and separators - _ / .
+        // Map "mm" (user meaning month) -> "MM" (.NET month)
+        // Keep dd, yy, yyyy as-is (already valid)
+        var fmt = formatArg.Trim();
+
+        // Normalize common variants (case-insensitive)
+        fmt = Regex.Replace(fmt, "mm", "MM", RegexOptions.IgnoreCase);
+        fmt = Regex.Replace(fmt, "yyyy", "yyyy", RegexOptions.IgnoreCase);
+        fmt = Regex.Replace(fmt, @"\byy\b", "yy", RegexOptions.IgnoreCase);
+        fmt = Regex.Replace(fmt, "dd", "dd", RegexOptions.IgnoreCase);
+
+        // Allow separators: '-', '_', '/', '.'
+        // Everything else is passed through; if invalid, .NET may throw. Guard with try/catch and fallback.
+        try
         {
-            Regex matcher = new(NAME_REGEX);
-            MatchCollection mc = matcher.Matches(template);
-            StringBuilder bldr = new StringBuilder();
-            if (mc.Count > 0)
-            {
-                foreach (Match m in mc)
-                {
-                    //{name="John%20Smith";lowerFirst,lowerSecond}
-                    bldr = new StringBuilder();
-                    string nameString = template.Substring(m.Index, m.Length);
-                    string options = string.Empty;
+            return DateTime.Now.ToString(fmt, CultureInfo.InvariantCulture);
+        }
+        catch
+        {
+            return DateTime.Now.ToString("yyyy", CultureInfo.InvariantCulture);
+        }
+    }
 
-                    if (nameString.Contains(';'))
-                    {
-                        options = nameString[nameString.IndexOf(';')..nameString.IndexOf('}')]; //parse out the options if they exist
-                        nameString = nameString.Remove(nameString.IndexOf(';')); //remove extra options from name string
-                    }
+    private static string ResolveNumber(string inner)
+    {
+        inner = inner.Trim();
 
-                    nameString = nameString.Replace("{name=\"", ""); //remove extra information
+        // number{date} or number{date:...}
+        if (inner.StartsWith("date", StringComparison.OrdinalIgnoreCase))
+        {
+            var format = inner.Contains(':')
+                ? inner[(inner.IndexOf(':') + 1)..]
+                : string.Empty;
 
-                    bldr = bldr.Append(nameString);
-
-                    //Modify name string based on modifiers (if they exist)
-                    int lastNameIndex = -1;
-                    if (!options.Equals(string.Empty))
-                    {
-                        string[] tokens = options.Split(',', StringSplitOptions.RemoveEmptyEntries);
-                        foreach (string token in tokens)
-                        {
-                            string t = token.Replace(";", "").Replace(",", ""); //remove extra characters from token, if they exist.
-
-                            bldr[0] = t switch
-                            {
-                                "upperFirst" => char.Parse(bldr[0].ToString().ToUpper()),
-                                "lowerFirst" => char.Parse(bldr[0].ToString().ToLower()),
-                                _ => bldr[0]
-                            };
-
-                            lastNameIndex = bldr.ToString().IndexOf(' ') + 1;
-                            if (lastNameIndex > 0)
-                            {
-                                bldr[lastNameIndex] = t switch
-                                {
-                                    "upperSecond" => char.Parse(bldr[lastNameIndex].ToString().ToUpper()),
-                                    "lowerSecond" => char.Parse(bldr[lastNameIndex].ToString().ToLower()),
-                                    _ => bldr[lastNameIndex]
-                                };
-                            }
-                        }
-                    }
-
-                }
-            }
-            //return firstname character and lastname character or just the firstname character if no last name
-            return $"{bldr[0]}{bldr[bldr.ToString().IndexOf(' ') + 1]}";
+            return ResolveDate(format);
         }
 
-        string ParseDate(string template)
+        // number{count:start-end}
+        if (inner.Contains(':'))
         {
-            Regex matcher = new(NAME_REGEX);
-            MatchCollection mc = matcher.Matches(template);
-            StringBuilder bldr = new StringBuilder();
-            if (mc.Count > 0)
-            {
-                foreach (Match m in mc)
-                    bldr = bldr.Append(DateTime.Now.Year).Append(',');
-            }
-            return bldr.ToString();
+            var parts = inner.Split(':', StringSplitOptions.RemoveEmptyEntries);
+            var count = int.Parse(parts[0]);
+            var range = parts[1].Split('-', StringSplitOptions.RemoveEmptyEntries);
+            var start = int.Parse(range[0]);
+            var end = int.Parse(range[1]);
+            return GenerateDigits(count, start, end);
         }
 
-        /// <summary>
-        /// Get random special characters based on the specials list specified.
-        /// </summary>
-        /// <param name="speciaList">The list of specials as a string.</param>
-        /// <param name="count">The number of special characters to retrieve.</param>
-        /// <returns>A list of special characters.</returns>
-        public static List<char> GetSpecials(string speciaList, int count = 1)
+        // number{count}
+        return GenerateDigits(int.Parse(inner), 0, 9);
+    }
+
+    private static string GenerateDigits(int count, int start, int end)
+    {
+        if (count <= 0) return string.Empty;
+        var sb = new StringBuilder(count);
+        for (var i = 0; i < count; i++)
+            sb.Append(RandomNumberGenerator.GetInt32(start, end + 1));
+        return sb.ToString();
+    }
+
+    private static string GenerateRandomPassword(int length)
+    {
+        if (length <= 0) return string.Empty;
+
+        const string upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        const string lower = "abcdefghijklmnopqrstuvwxyz";
+        const string digits = "0123456789";
+        const string specials = "!@#$%^&*()_+-=`~[]{};:'\",<.>?";
+        var all = upper + lower + digits + specials;
+
+        var chars = new List<char>(length);
+
+        if (length >= 4)
         {
-            int listCount = speciaList.Length;
-            List<char> specials = new List<char>();
-            for (int i = 0; i < count; i++)
-                specials.Add(speciaList[random.Next(listCount)]);
-            return specials;
+            chars.Add(upper[RandomNumberGenerator.GetInt32(upper.Length)]);
+            chars.Add(lower[RandomNumberGenerator.GetInt32(lower.Length)]);
+            chars.Add(digits[RandomNumberGenerator.GetInt32(digits.Length)]);
+            chars.Add(specials[RandomNumberGenerator.GetInt32(specials.Length)]);
         }
+
+        while (chars.Count < length)
+            chars.Add(all[RandomNumberGenerator.GetInt32(all.Length)]);
+
+        // Shuffle
+        for (var i = chars.Count - 1; i > 0; i--)
+        {
+            var j = RandomNumberGenerator.GetInt32(i + 1);
+            (chars[i], chars[j]) = (chars[j], chars[i]);
+        }
+
+        return new string(chars.ToArray());
+    }
+
+    private static string BuildInitials(string displayName, string modifiers)
+    {
+        var parts = displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return string.Empty;
+
+        var first = parts[0][0];
+        var second = parts.Length > 1 ? parts[^1][0] : '\0';
+
+        var mods = (modifiers ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(m => m.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (mods.Contains("upperFirst")) first = char.ToUpper(first);
+        if (mods.Contains("lowerFirst")) first = char.ToLower(first);
+
+        if (second != '\0')
+        {
+            if (mods.Contains("upperSecond")) second = char.ToUpper(second);
+            if (mods.Contains("lowerSecond")) second = char.ToLower(second);
+        }
+
+        return second == '\0' ? $"{first}" : $"{first}{second}";
     }
 }
