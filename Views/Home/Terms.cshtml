@@ -1,0 +1,55 @@
+﻿@{
+    ViewData["Title"] = "Terms of Service";
+}
+
+<div class="container py-4">
+    <h1 class="mb-3">Terms of Service</h1>
+    <p class="text-muted">Last updated: @DateTime.UtcNow.ToString("MMMM dd, yyyy") (UTC)</p>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5>Overview</h5>
+            <p>
+                This Service provides a public API for generating passwords from template strings.
+                Use of the API constitutes acceptance of these terms.
+            </p>
+
+            <h5 class="mt-4">Acceptable Use</h5>
+            <ul>
+                <li>Use the API for legitimate application and testing purposes.</li>
+                <li>Do not submit sensitive personal data. Passwords should be handled securely on your side.</li>
+                <li>Keep request volume reasonable. We reserve the right to apply rate limiting and block abusive traffic.</li>
+            </ul>
+
+            <h5 class="mt-4">Prohibited Activities</h5>
+            <ul>
+                <li>No abuse, flooding, scraping, or denial-of-service attempts.</li>
+                <li>No attempts to bypass rate limits or security controls.</li>
+                <li>No use that violates applicable laws or infringes third‑party rights.</li>
+            </ul>
+
+            <h5 class="mt-4">Availability & Changes</h5>
+            <ul>
+                <li>API availability is best‑effort and may change without notice.</li>
+                <li>Endpoints and behavior may be updated or deprecated at any time.</li>
+                <li>We may suspend or block access that impacts reliability or security.</li>
+            </ul>
+
+            <h5 class="mt-4">Data Handling</h5>
+            <ul>
+                <li>Inputs and outputs are processed in-memory and not persisted by this Service.</li>
+                <li>Transport is over HTTPS. You are responsible for secure handling of responses on your side.</li>
+            </ul>
+
+            <h5 class="mt-4">No Warranty</h5>
+            <p class="mb-0">
+                The Service is provided “as is” without warranties of any kind. Use at your own risk.
+            </p>
+
+            <h5 class="mt-4">Contact</h5>
+            <p class="mb-0">
+                Questions or issues: <a href="mailto:info@tortal.tech">info@tortal.tech</a>
+            </p>
+        </div>
+    </div>
+</div>

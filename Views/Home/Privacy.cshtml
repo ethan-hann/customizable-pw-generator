@@ -1,6 +1,54 @@
 ﻿@{
     ViewData["Title"] = "Privacy Policy";
 }
-<h1>@ViewData["Title"]</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+<div class="container py-4">
+    <h1 class="mb-3">Privacy Policy</h1>
+    <p class="text-muted">Last updated: @DateTime.UtcNow.ToString("MMMM dd, yyyy") (UTC)</p>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5>Overview</h5>
+            <p>
+                This project is a client-first password generator. Passwords are generated over HTTPS and, by design,
+                we do not store template inputs or generated passwords.
+            </p>
+
+            <h5 class="mt-4">What data we store</h5>
+            <ul>
+                <li><strong>Passwords and templates:</strong> Not stored. Generation is intended to happen in your browser. If any API endpoints are used, inputs are processed in-memory and not persisted.</li>
+                <li><strong>Cookies:</strong> None used for tracking. We use browser local storage only to remember UI preferences (e.g., light/dark theme).</li>
+                <li><strong>Analytics/ads:</strong> None.</li>
+            </ul>
+
+            <h5 class="mt-4">Security</h5>
+            <ul>
+                <li>All pages are served over HTTPS.</li>
+                <li>Randomness uses modern cryptography APIs.</li>
+                <li>Do not reuse generated passwords elsewhere in plain text; prefer a password manager.</li>
+            </ul>
+
+            <h5 class="mt-4">Recommended usage</h5>
+            <ul>
+                <li>Avoid placing sensitive personal information into templates.</li>
+                <li>Verify you are using the site over HTTPS and from a trusted network.</li>
+            </ul>
+
+            <h5 class="mt-4">Retention</h5>
+            <p>
+                We do not retain generated passwords or templates. Any incidental server logs (e.g., standard web server operational logs)
+                are not used to store or reconstruct password content.
+            </p>
+
+            <h5 class="mt-4">Third parties</h5>
+            <p>
+                We do not embed third‑party analytics or advertising scripts.
+            </p>
+
+            <h5 class="mt-4">Contact</h5>
+            <p>
+                Questions or requests: <a href="mailto:info@tortal.tech">info@tortal.tech</a>
+            </p>
+        </div>
+    </div>
+</div>

@@ -5,7 +5,7 @@ Non-template (prefix/suffix) text:
     Example: Corp- before tokens -> Corp-PBI{special}{date} might become Corp-PBI!2025
 
 special:
-    {special}               -> 1 random special character from default list: !@#$%^&*()_+-=`~[]{};:'",<.>?
+    {special}               -> 1 random special from default list: !@#$%^&*()_+-=`~[]{};:'",<.>?
     {special:n}             -> n random specials (tries to avoid duplicates across the password)
     {special{list:count}}   -> custom list separated by 's'
                                Example: {special{!s@s$s%:3}} -> picks 3 from ! @ $ %
@@ -22,28 +22,42 @@ date:
     {date}                 -> current year (yyyy)
     {date:mmddyyyy}        -> month+day+year (e.g., 11062025)
     {date:dd-yy}           -> day-two-digit - year-two-digit (e.g., 06-25)
-    Notes:
-      - Supported tokens: mm (month), dd (day), yy (2-digit year), yyyy (4-digit year)
-      - Separators: '-', '_', '/', '.'
+    Tokens: mm, dd, yy, yyyy | separators: -, _, /, .
 
 number:
     number{date}               -> current year
-    number{date:mmddyyyy}      -> uses the same {date:...} formats
+    number{date:mmddyyyy}      -> same date formats as {date:...}
     number{count}              -> count random digits (0-9)
-    number{count:start-end}    -> count digits in inclusive range
-                                  Example: number{3:0-5} -> 134
+    number{count:start-end}    -> count digits in inclusive range (e.g. number{3:0-5} -> 134)
 
-random:
-    {random}       -> 16 character cryptographically strong password
-    {random:len}   -> cryptographically strong password of length len
-                      If len >= 4 ensures at least one upper, lower, digit, special
+random (advanced):
+    Basic:
+        {random}               -> 16 character cryptographically strong password
+        {random:len}           -> length = len
+    Constrained:
+        {random{upper:3}{lower:5}{digit:2}{special:2}:16}
+        {random{special{!s@s$s%:3}}:12}
+        {random{upper:2}{lower:2}{digit:2}{special{#s$s%:2}}:14}
+    Constraint tokens (top-level inside the random braces):
+        {upper:n}              -> at least n uppercase
+        {lower:n}              -> at least n lowercase
+        {digit:n} / {number:n} -> at least n digits
+        {special:n}            -> at least n specials (default list)
+        {special{list:count}}  -> at least count specials from custom list ('s' separator)
+        {special}              -> counts as 1 special
+    Rules:
+        - Length specified after final colon (e.g. :20). If omitted, default length = 16.
+        - Sum of all required counts must not exceed length.
+        - Filler characters are drawn only from referenced categories (if any). If none specified, all categories are used.
+        - Nested braces in special list are supported (one level).
 
 Examples:
-    PBI{special}{name{Ethan Hann}:lowerFirst,upperSecond}{special:1}{date:yyyy} -> PBI!eH#{2025}
+    PBI{special}{name{Ethan Hann}:lowerFirst,upperSecond}{special:1}{date:yyyy} -> PBI!eH#2025
     Corp-{special:2}{date:mmddyyyy} -> Corp-!@11062025
-    {random:24} -> (24 char password)
+    {random{upper:3}{lower:5}{digit:2}{special{!s@s$s%:2}}:20}
+    {random:24}
 
 Notes:
-    Special selection tries to avoid reusing the same special across tokens in a single generation.
-    Duplicates may appear only when requested specials exceed the unique pool.
+    Special selection tries to avoid reusing the same special across tokens.
+    Duplicates appear only if requested specials exceed unique pool.
     Avoid sensitive personal information.

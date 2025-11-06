@@ -2,55 +2,55 @@
     ViewData["Title"] = "Home";
 }
 
-<style>
-    :root {
-        --bg: #ffffff;
-        --fg: #212529;
-        --card-bg: #ffffff;
-        --border: #dee2e6;
-        --link: #0d6efd;
-    }
-
-    [data-theme="dark"] {
-        --bg: #121212;
-        --fg: #e0e0e0;
-        --card-bg: #1e1e1e;
-        --border: #333;
-        --link: #82b1ff;
-    }
-
-    body {
-        background: var(--bg);
-        color: var(--fg);
-        transition: background .25s, color .25s;
-    }
-
-    .card {
-        background: var(--card-bg);
-        border-color: var(--border);
-    }
-
-    a, a:hover {
-        color: var(--link);
-    }
-
-    pre.code-block {
-        background: var(--card-bg);
-        border: 1px solid var(--border);
-        padding: .75rem;
-        font-size: .875rem;
-        overflow-x: auto;
-        border-radius: .25rem;
-        margin-bottom: .75rem;
-    }
-</style>
-
 <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-start mb-3">
-        <h1 class="display-5 mb-0">Customizable Password Generator</h1>
-        <button id="themeToggle" type="button" class="btn btn-sm btn-outline-secondary">Dark Mode</button>
+    <h1 class="display-5 mb-3">Customizable Password Generator</h1>
+    <p class="lead">Combine free text and tokens to build strong, structured, or fully random passwords.</p>
+    
+    <div class="card mb-4">
+        <div class="card-header">API Endpoint</div>
+        <div class="card-body">
+            <p class="mb-1">GET <code>/api/password/getPassword?template={template}</code></p>
+            <p class="mb-0">Returns JSON with generated password in <code>generatedPassword</code> field.</p>
+        </div>
     </div>
-    <p class="lead mb-4">Combine free text and tokens to build strong, structured or fully random passwords.</p>
+    
+    <div class="card mb-4">
+        <div class="card-header">Generate</div>
+        <div class="card-body">
+            <form id="pwForm" onsubmit="return false;">
+                <label for="templateInput" class="form-label">Template</label>
+                <input id="templateInput" class="form-control" value='ACME{special}{name{John Doe}:lowerFirst,upperSecond}{special:2}{date:mmddyyyy}-X' autocomplete="off" />
+                <div class="form-text">
+                    Try: <code>{random{upper:3}{lower:5}{digit:2}{special{!s@s$s%:2}}:20}</code>
+                </div>
+                <button id="generateBtn" type="button" class="btn btn-primary mt-3">Generate</button>
+            </form>
+
+            <div class="mt-4">
+                <div class="d-flex justify-content-between align-items-center">
+                    <label class="form-label mb-1">Password</label>
+                    <button id="copyPwBtn" type="button" class="btn btn-sm btn-secondary" style="margin-bottom:10px" disabled>Copy Password</button>
+                </div>
+                <div id="passwordBox" class="border rounded p-2 fw-semibold" style="min-height:2.25rem;"></div>
+            </div>
+
+            <div class="mt-4">
+                <div class="d-flex justify-content-between align-items-center">
+                    <label class="form-label mb-1">Raw JSON Response</label>
+                    <button id="copyJsonBtn" type="button" class="btn btn-sm btn-secondary" style="margin-bottom:10px" disabled>Copy JSON</button>
+                </div>
+                <pre id="jsonBox" class="code-block" style="min-height:4.5rem;"></pre>
+            </div>
+
+            <div class="mt-4">
+                <div class="d-flex justify-content-between align-items-center">
+                    <label class="form-label mb-1">Request URL</label>
+                    <button id="copyEndpointRequestBtn" type="button" class="btn btn-sm btn-secondary" style="margin-bottom:10px" disabled>Copy Request URL</button>
+                </div>
+                <div id="requestEndpointBox" class="border rounded p-2 fw-semibold" style="min-height:2.25rem;"></div>
+            </div>
+        </div>
+    </div>
 
     <div class="card mb-4">
         <div class="card-header">Free Text vs Tokens</div>
@@ -73,12 +73,14 @@
                 <li><code>{special{!s@s$s%:3}}</code> -> custom list separated by <code>s</code>, choose 3.</li>
                 <li><code>/s{$s@s!}</code> -> choose 2 from custom list.</li>
             </ul>
+
             <h6 class="fw-semibold">Name Initials</h6>
             <ul>
                 <li><code>{name{First Last}:upperFirst,lowerSecond}</code></li>
                 <li>Legacy form: <code>{name="First Last";upperFirst,lowerSecond}</code></li>
                 <li>Modifiers: <code>upperFirst</code>, <code>lowerFirst</code>, <code>upperSecond</code>, <code>lowerSecond</code></li>
             </ul>
+
             <h6 class="fw-semibold">Date Formatting</h6>
             <ul>
                 <li><code>{date}</code> -> yyyy</li>
@@ -87,52 +89,87 @@
                 <li>Supported tokens: mm, dd, yy, yyyy + separators -, _, /, .</li>
                 <li>Inside number: <code>number{date:mmddyyyy}</code></li>
             </ul>
+
             <h6 class="fw-semibold">Number</h6>
             <ul>
                 <li><code>number{3}</code> -> 3 digits (0-9)</li>
                 <li><code>number{3:2-7}</code> -> digits from 2..7</li>
                 <li><code>number{date}</code>, <code>number{date:dd-yy}</code></li>
             </ul>
-            <h6 class="fw-semibold">Random Password</h6>
+
+            <h6 class="fw-semibold">Random Password (advanced)</h6>
+            <p>Compose a random password with minimum counts per category and optional custom special list.</p>
             <ul>
                 <li><code>{random}</code> -> 16-char cryptographically strong mixed password</li>
-                <li><code>{random:24}</code> -> length = 24, ensures at least one upper/lower/digit/special (if length ≥ 4)</li>
+                <li><code>{random:24}</code> -> exact length 24</li>
+                <li>
+                    Constrained form: <code>{random{...constraints...}:len}</code>
+                    <ul>
+                        <li><code>{upper:n}</code> minimum uppercase</li>
+                        <li><code>{lower:n}</code> minimum lowercase</li>
+                        <li><code>{digit:n}</code> or <code>{number:n}</code> minimum digits</li>
+                        <li><code>{special:n}</code> minimum specials (from default list)</li>
+                        <li><code>{special{!s@s$s%:3}}</code> minimum specials from a custom list (<code>s</code>-separated)</li>
+                    </ul>
+                    Filler characters are drawn from the categories you reference; if none are referenced, all categories are used.
+                </li>
             </ul>
-            <h6 class="fw-semibold">Examples</h6>
-            <pre class="code-block">Corp{special}{name{John Doe}:lowerFirst,upperSecond}{special:2}{date:dd-yy}
-Secure-{random:24}
-Env{special:2}number{3:0-5}{name{Jane Smith}:upperFirst,upperSecond}{date:mmddyyyy}</pre>
-            <p class="mb-0">Full help: <a href="/templateTextHelp.txt">templateTextHelp.txt</a></p>
+            <p class="mb-2 fw-semibold">Examples</p>
+            <pre class="code-block">
+{random{upper:3}{lower:5}{digit:2}{special:2}:16}
+{random{special{!s@s$s%:3}}:12}
+{random{upper:2}{lower:2}{special{#s$s%:2}}:10}
+            </pre>
+            <p class="small mb-0">If the sum of required characters exceeds the length, generation fails.</p>
         </div>
     </div>
 
     <div class="card mb-4">
-        <div class="card-header">Generate</div>
+        <div class="card-header">Formatting Tips & Gotchas</div>
         <div class="card-body">
-            <form id="pwForm" onsubmit="return false;">
-                <label for="templateInput" class="form-label">Template</label>
-                <input id="templateInput" class="form-control" value='Corp-Name{special}{name{John Doe}:lowerFirst,upperSecond}{special:2}{date:mmddyyyy}-X' autocomplete="off" />
-                <div class="form-text">
-                    Try: <code>{random:24}</code> or <code>Corp{special}{random:20}{date:yy}</code>
-                </div>
-                <button id="generateBtn" type="button" class="btn btn-primary mt-3">Generate</button>
-            </form>
+            <h6 class="fw-semibold">Syntax rules</h6>
+            <ul>
+                <li>Tokens are case-sensitive and must be lowercase (e.g., <code>{date}</code>, not <code>{Date}</code>).</li>
+                <li>No spaces inside tokens (use <code>{special:2}</code>, not <code>{ special : 2 }</code>).</li>
+                <li>Unknown text or unrecognized tokens are left as-is in the output.</li>
+                <li>Literal <code>{</code> or <code>}</code> are not supported as plain characters.</li>
+            </ul>
 
-            <div class="mt-4">
-                <div class="d-flex justify-content-between align-items-center">
-                    <label class="form-label mb-1">Password</label>
-                    <button id="copyPwBtn" type="button" class="btn btn-sm btn-outline-secondary" disabled>Copy Password</button>
-                </div>
-                <div id="passwordBox" class="border rounded p-2 bg-light fw-semibold" style="min-height:2.25rem;"></div>
-            </div>
+            <h6 class="fw-semibold">Special lists</h6>
+            <ul>
+                <li>Use <code>s</code> as a separator: <code>{special{!s@s$s%:3}}</code> uses <code>!@@$%</code> as the pool.</li>
+                <li><code>/s{...}</code> is a shorthand for “pick 2” from a custom list: <code>/s{$s@s!}</code>.</li>
+            </ul>
 
-            <div class="mt-4">
-                <div class="d-flex justify-content-between align-items-center">
-                    <label class="form-label mb-1">Raw JSON Response</label>
-                    <button id="copyJsonBtn" type="button" class="btn btn-sm btn-outline-secondary" disabled>Copy JSON</button>
-                </div>
-                <pre id="jsonBox" class="code-block" style="min-height:4.5rem;"></pre>
-            </div>
+            <h6 class="fw-semibold">Date cheatsheet</h6>
+            <ul>
+                <li><code>mm</code> -> month, <code>dd</code> -> day, <code>yy</code>/<code>yyyy</code> -> year.</li>
+                <li>Separators allowed: <code>- _ / .</code> (e.g., <code>{date:mm-dd-yyyy}</code> -> <code>11-06-2025</code>).</li>
+            </ul>
+
+            <h6 class="fw-semibold">Random constraints grammar</h6>
+            <pre class="code-block">
+{random{upper:n}{lower:n}{digit:n}{special:n}{special{list:count}}:len}
+            </pre>
+            <ul>
+                <li>Len is required for constrained forms; default is 16 when omitted in <code>{random}</code>.</li>
+                <li>Sum of all minimums must be ≤ <code>len</code>.</li>
+                <li>If you include any constraints, filler characters are drawn only from referenced categories.</li>
+            </ul>
+
+            <h6 class="fw-semibold">Composition patterns</h6>
+            <ul>
+                <li>Prefix/suffix text: <code>Corp-</code>, <code>-X</code>, etc., are preserved.</li>
+                <li>Chain tokens freely: <code>ACME{special}{name{Jane Doe}:upperFirst,upperSecond}{date:yy}</code>.</li>
+                <li>Repeat tokens to increase entropy: <code>{special}{special}{number{4}}</code>.</li>
+            </ul>
+
+            <h6 class="fw-semibold">Common mistakes</h6>
+            <ul class="mb-0">
+                <li><strong>Spaces in tokens</strong> → Remove them.</li>
+                <li><strong>Random requires impossible counts</strong> → Lower counts or increase <code>len</code>.</li>
+                <li><strong>Expecting 2 specials from <code>{special}</code></strong> → Use <code>{special:2}</code> or <code>/s{...}</code>.</li>
+            </ul>
         </div>
     </div>
 
@@ -140,10 +177,9 @@ Env{special:2}number{3:0-5}{name{Jane Smith}:upperFirst,upperSecond}{date:mmddyy
         <div class="card-header">Notes</div>
         <div class="card-body">
             <ul class="small mb-0">
-                <li>Special uniqueness is attempted globally per generation.</li>
-                <li>Date tokens are mapped to .NET format internally.</li>
+                <li>Special uniqueness is attempted globally per generation for non-random tokens.</li>
+                <li>Date tokens use .NET format internally (mm -> MM).</li>
                 <li>Random generation uses <code>RandomNumberGenerator</code>.</li>
-                <li>Avoid sensitive personal data.</li>
                 <li>All unrecognized plain text is preserved verbatim.</li>
             </ul>
         </div>
@@ -159,23 +195,8 @@ Env{special:2}number{3:0-5}{name{Jane Smith}:upperFirst,upperSecond}{date:mmddyy
             const jsonBox = document.getElementById('jsonBox');
             const copyPwBtn = document.getElementById('copyPwBtn');
             const copyJsonBtn = document.getElementById('copyJsonBtn');
-            const themeToggle = document.getElementById('themeToggle');
-
-            // THEME
-            const applyTheme = (mode) => {
-                document.documentElement.setAttribute('data-theme', mode);
-                themeToggle.textContent = mode === 'dark' ? 'Light Mode' : 'Dark Mode';
-                localStorage.setItem('pwTheme', mode);
-            };
-            const initTheme = () => {
-                const saved = localStorage.getItem('pwTheme') || 'light';
-                applyTheme(saved);
-            };
-            themeToggle.addEventListener('click', () => {
-                const current = document.documentElement.getAttribute('data-theme') || 'light';
-                applyTheme(current === 'dark' ? 'light' : 'dark');
-            });
-            initTheme();
+            const requestEndpointBox = document.getElementById('requestEndpointBox');
+            const copyEndpointRequestBtn = document.getElementById('copyEndpointRequestBtn');
 
             async function generatePassword(){
                 const tpl = templateInput.value.trim();
@@ -185,16 +206,17 @@ Env{special:2}number{3:0-5}{name{Jane Smith}:upperFirst,upperSecond}{date:mmddyy
                 jsonBox.textContent = '...';
                 copyPwBtn.disabled = true;
                 copyJsonBtn.disabled = true;
+                copyEndpointRequestBtn.disabled = true;
+                const fullUrl = `${location.origin}/api/password/getPassword?template=${encoded}`;
+                requestEndpointBox.textContent = fullUrl;
+                copyEndpointRequestBtn.disabled = false;
                 try {
                     const resp = await fetch(`/api/password/getPassword?template=${encoded}`, {cache:'no-store'});
-                    if(!resp.ok){
-                        passwordBox.textContent = 'Error generating password.';
-                        jsonBox.textContent = `HTTP ${resp.status}`;
-                        return;
-                    }
-                    const data = await resp.json();
-                    const pw = data.pw || data.Pw || data.password || data.Password || data.result || '';
-                    passwordBox.textContent = pw || '(password not found in response)';
+                    const ok = resp.ok;
+                    let data = {};
+                    try { data = await resp.json(); } catch {}
+                    const pw = data.generatedPassword || data.GeneratedPassword || data.pw || data.Pw || data.password || data.Password || data.result || '';
+                    passwordBox.textContent = ok ? (pw || '(password not found in response)') : `Error (${resp.status})`;
                     jsonBox.textContent = JSON.stringify(data, null, 2);
                     copyPwBtn.disabled = !pw;
                     copyJsonBtn.disabled = false;
@@ -217,9 +239,7 @@ Env{special:2}number{3:0-5}{name{Jane Smith}:upperFirst,upperSecond}{date:mmddyy
             generateBtn.addEventListener('click', generatePassword);
             copyPwBtn.addEventListener('click', ()=> copyText(passwordBox, copyPwBtn));
             copyJsonBtn.addEventListener('click', ()=> copyText(jsonBox, copyJsonBtn));
-
-            // Optional: auto-generate on load
-            // generatePassword();
+            copyEndpointRequestBtn.addEventListener('click', ()=> copyText(requestEndpointBox, copyEndpointRequestBtn));
         })();
     </script>
 }
