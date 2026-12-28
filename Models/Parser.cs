@@ -41,9 +41,23 @@ public partial class Parser
 
     private readonly HashSet<char> _usedSpecials = new();
 
+    private static int ParseCount(string value)
+    {
+        if (!int.TryParse(value, out var count) || count is < 0 or > 4096)
+            throw new FormatException("Use a character count from 0 to 4096.");
+        return count;
+    }
+
+    private static void CheckSize(int length)
+    {
+        if (length > 4096)
+            throw new FormatException("Shorten the template. Each expansion must fit within 4096 characters.");
+    }
+
     public Parser(string template)
     {
         ParsedString = template;
+        CheckSize(template.Length);
         Pw = BuildPassword(template);
     }
 
@@ -54,6 +68,7 @@ public partial class Parser
     {
         // First handle ALL random tokens (manual balanced parse so nested braces are supported)
         var withRandom = ReplaceRandomTemplates(template);
+        CheckSize(withRandom.Length);
 
         var sb = new StringBuilder(withRandom);
 
@@ -66,10 +81,10 @@ public partial class Parser
         ReplaceAll(sb, SpecialCustom, m =>
         {
             var list = ExpandSpecialList(m.Groups[1].Value);
-            var count = int.Parse(m.Groups[2].Value);
+            var count = ParseCount(m.Groups[2].Value);
             return TakeSpecials(list, count);
         });
-        ReplaceAll(sb, SpecialCount, m => TakeSpecials(DefaultSpecials, int.Parse(m.Groups[1].Value)));
+        ReplaceAll(sb, SpecialCount, m => TakeSpecials(DefaultSpecials, ParseCount(m.Groups[1].Value)));
         ReplaceAll(sb, SpecialPlain, _ => TakeSpecials(DefaultSpecials, 1));
         ReplaceAll(sb, SlashS, m =>
         {
@@ -126,6 +141,7 @@ public partial class Parser
                 var token = input.Substring(start, j - start); // full random token
                 var generated = GenerateRandomConstrained(token);
                 result.Append(generated);
+                CheckSize(result.Length);
                 i = j;
             }
             else
@@ -168,8 +184,7 @@ public partial class Parser
         if (lenColonIndex >= 0)
         {
             var lenPart = inner[(lenColonIndex + 1)..].Trim();
-            if (!string.IsNullOrWhiteSpace(lenPart) && int.TryParse(lenPart, out var parsedLen))
-                length = parsedLen;
+            length = ParseCount(lenPart);
             constraintsSegment = inner[..lenColonIndex];
         }
         else
@@ -202,22 +217,22 @@ public partial class Parser
         {
             if (rxUpper.IsMatch(ct))
             {
-                minUpper += int.Parse(rxUpper.Match(ct).Groups[1].Value);
+                minUpper += ParseCount(rxUpper.Match(ct).Groups[1].Value);
                 allowUpper = true;
             }
             else if (rxLower.IsMatch(ct))
             {
-                minLower += int.Parse(rxLower.Match(ct).Groups[1].Value);
+                minLower += ParseCount(rxLower.Match(ct).Groups[1].Value);
                 allowLower = true;
             }
             else if (rxDigit.IsMatch(ct))
             {
-                minDigits += int.Parse(rxDigit.Match(ct).Groups[1].Value);
+                minDigits += ParseCount(rxDigit.Match(ct).Groups[1].Value);
                 allowDigits = true;
             }
             else if (rxSpecCount.IsMatch(ct))
             {
-                minSpecial += int.Parse(rxSpecCount.Match(ct).Groups[1].Value);
+                minSpecial += ParseCount(rxSpecCount.Match(ct).Groups[1].Value);
                 allowSpecial = true;
             }
             else if (rxSpecOne.IsMatch(ct))
@@ -230,7 +245,7 @@ public partial class Parser
                 var m = rxSpecList.Match(ct);
                 var list = ExpandSpecialList(m.Groups[1].Value);
                 foreach (var ch in list) specialPool.Add(ch);
-                minSpecial += int.Parse(m.Groups[2].Value);
+                minSpecial += ParseCount(m.Groups[2].Value);
                 allowSpecial = true;
             }
             // Unknown tokens are ignored (could extend later).
@@ -238,7 +253,7 @@ public partial class Parser
 
         var requiredTotal = minUpper + minLower + minDigits + minSpecial;
         if (requiredTotal > length)
-            return $"random: required characters ({requiredTotal}) exceed length ({length}).";
+            throw new FormatException($"Increase the random length to at least {requiredTotal}.");
 
         const string U = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
         const string L = "abcdefghijklmnopqrstuvwxyz";
@@ -327,9 +342,11 @@ public partial class Parser
         {
             rebuilt.Append(text, last, m.Index - last);
             rebuilt.Append(replace(m));
+            CheckSize(rebuilt.Length);
             last = m.Index + m.Length;
         }
         rebuilt.Append(text, last, text.Length - last);
+        CheckSize(rebuilt.Length);
         sb.Clear();
         sb.Append(rebuilt.ToString());
     }
@@ -395,15 +412,16 @@ public partial class Parser
 
         if (inner.Contains(':'))
         {
-            var parts = inner.Split(':', StringSplitOptions.RemoveEmptyEntries);
-            var count = int.Parse(parts[0]);
-            var range = parts[1].Split('-', StringSplitOptions.RemoveEmptyEntries);
-            var start = int.Parse(range[0]);
-            var end = int.Parse(range[1]);
+            var parts = inner.Split(':', 2);
+            var count = ParseCount(parts[0]);
+            var range = parts[1].Split('-');
+            if (range.Length != 2 || !int.TryParse(range[0], out var start) ||
+                !int.TryParse(range[1], out var end) || start > end || end == int.MaxValue)
+                throw new FormatException("Use a number range with the smaller value first, like number{4:0-9}.");
             return GenerateDigits(count, start, end);
         }
 
-        return GenerateDigits(int.Parse(inner), 0, 9);
+        return GenerateDigits(ParseCount(inner), 0, 9);
     }
 
     private static string GenerateDigits(int count, int start, int end)

@@ -31,10 +31,18 @@ public class PasswordController : ControllerBase
 
     [Route("getPassword")]
     [HttpGet]
-    public Password GetPassword(string template)
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public ActionResult<Password> GetPassword([FromQuery] string template)
     {
         generator.TemplateText = template;
-        generator.GeneratePassword();
+        try
+        {
+            generator.GeneratePassword();
+        }
+        catch (FormatException ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
         return generator;
     }
 }

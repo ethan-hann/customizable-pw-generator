@@ -14,20 +14,11 @@
 // // You should have received a copy of the GNU General Public License
 // // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-#region
-
-using Newtonsoft.Json.Serialization;
-
-#endregion
-
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
-builder.Services.AddControllersWithViews();
-builder.Services.AddControllers().AddNewtonsoftJson(options =>
-{
-    options.SerializerSettings.ContractResolver = new DefaultContractResolver();
-});
+builder.Services.AddControllersWithViews()
+    .AddJsonOptions(options => options.JsonSerializerOptions.PropertyNamingPolicy = null);
 
 var app = builder.Build();
 
@@ -39,12 +30,15 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-app.UseHttpsRedirection();
+if (!app.Configuration.GetValue<bool>("TlsAtProxy"))
+    app.UseHttpsRedirection();
 app.UseStaticFiles();
 
 app.UseRouting();
 
 app.UseAuthorization();
+
+app.MapGet("/healthz", () => Results.Ok("ok"));
 
 app.MapControllerRoute(
     "default",

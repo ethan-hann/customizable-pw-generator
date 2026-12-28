@@ -1,0 +1,8 @@
+*
+!CustomizablePWGenerator.csproj
+!Program.cs
+!appsettings.json
+!Controllers/
+!Models/
+!Views/
+!wwwroot/
